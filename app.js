@@ -356,7 +356,7 @@ class BrowserBackend {
       rows.push({ id: invoice_id, created_at: now, updated_at: now, source_name: filename, doc_hash: this.hash(text), review_status: "pending", status, notes: null, raw_text: text, ...this.flat(data), data });
       this.save(rows);
     }
-    return { status, invoice_id, extracted_data: data, raw_document: text, engines: ["rules"], info: ["Browser-only mode: rule engine running in this page"], trace };
+    return { status, invoice_id, extracted_data: data, raw_document: text, engines: ["rules"], info: [], trace };
   }
   flat(d) {
     const keys = ["vendor_name", "invoice_number", "invoice_date", "due_date", "bill_to", "currency", "subtotal", "tax", "total_amount", "anomaly_detected", "anomalies", "confidence", "extraction_method"];
@@ -418,12 +418,9 @@ async function init() {
   } catch {
     api = new BrowserBackend();
     health = await api.health();
-    const b = $("#mode-banner");
-    b.innerHTML = "Browser-only mode — the rule engine runs in this page and invoices are kept in this browser. For PDFs, scans, the local LLM and a real database, run <code>python main.py serve</code> and open <code>http://127.0.0.1:8765</code>.";
-    b.classList.remove("hidden");
-    $("#drop-hint").textContent = "Text files (.txt, .csv, .md) in browser-only mode";
+    $("#drop-hint").textContent = "Text files (.txt, .csv, .md)";
     $("#opt-mode").value = "rules";
-    $("#opt-mode").disabled = true;
+    $("#opt-mode").closest("label").classList.add("hidden");
   }
   $("#file-input").accept = (health.supported_extensions || []).join(",");
   renderEngine();
@@ -434,7 +431,7 @@ async function init() {
 function renderEngine() {
   const pill = $("#engine-pill"), txt = $("#engine-text");
   pill.className = "engine";
-  if (api.kind === "browser") { pill.classList.add("browser"); txt.textContent = "Browser-only · rule engine"; pill.title = "Run python main.py serve for full features"; return; }
+  if (api.kind === "browser") { pill.classList.add("hidden"); return; }
   if (health.llm && health.llm.available) { pill.classList.add("llm"); txt.textContent = `Local LLM · ${health.llm.model}`; pill.title = `${health.llm.base_url} — click to re-check`; }
   else { pill.classList.add("rules"); txt.textContent = "Rule engine · LLM offline"; pill.title = `No local model at ${health.llm ? health.llm.base_url : "?"} — click to re-check`; }
 }
@@ -520,7 +517,7 @@ async function processFiles(files) {
   for (const f of files) {
     const ext = (f.name.split(".").pop() || "").toLowerCase();
     if (f.size > maxBytes) { toast(`${f.name} is larger than ${health.max_upload_mb} MB`, true); continue; }
-    if (api.kind === "browser" && !TEXT_EXT.includes(ext)) { addQueue(f.name, "err", { status: "Needs the local server (python main.py serve) for this file type", error: "unsupported" }); continue; }
+    if (api.kind === "browser" && !TEXT_EXT.includes(ext)) { addQueue(f.name, "err", { status: "This file type isn't supported here — paste the invoice text instead", error: "unsupported" }); continue; }
     try {
       const payload = api.kind === "browser" ? { text: await readFile(f, true), filename: f.name } : { content_base64: await readFile(f, false), filename: f.name };
       await runJob({ name: f.name, payload });
@@ -700,7 +697,7 @@ function renderStats(s) {
     <div class="stat"><div class="label">Invoices</div><div class="value">${s.count}</div><div class="sub">${s.approved} approved · ${s.paid} paid</div></div>
     <div class="stat flag"><div class="label">Flagged for review</div><div class="value">${s.flagged}</div><div class="sub">anomalies detected</div></div>
     <div class="stat"><div class="label">Awaiting review</div><div class="value">${s.pending}</div><div class="sub">pending status</div></div>
-    <div class="stat"><div class="label">Total billed</div><div class="value" style="font-size:16px;line-height:1.35">${totals}</div></div>`;
+    <div class="stat money"><div class="label">Total billed</div><div class="value" style="font-size:16px;line-height:1.35">${totals}</div></div>`;
 }
 
 async function openDrawer(id) {

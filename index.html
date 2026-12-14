@@ -1,166 +1,1292 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LedgerHush — Private, offline invoice intelligence</title>
-<meta name="description" content="LedgerHush reads invoices (text, PDF, scans, Word, email), extracts vendor, dates, line items and totals, checks the math, flags anomalies and duplicates — entirely on your own machine.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d399'/%3E%3Cpath d='M10 9h9l4 4v10H10z' fill='none' stroke='%230b1210' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M13 17h7M13 20.5h5' stroke='%230b1210' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#f3f2ef" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0f141e" media="(prefers-color-scheme: dark)" />
+<title>Scriptorium</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%230ea5e9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='12' fill='url(%23g)'/%3E%3Cg transform='translate(10 10) scale(1.17)' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z'/%3E%3Cpath d='M16 8 2 22'/%3E%3Cpath d='M17.5 15H9'/%3E%3C/g%3E%3C/svg%3E" />
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #17233c; --muted: #637083; --faint: #9aa6b4; --line: #d7dee8;
+    --surface: #ffffff; --surface-alt: #eef5fb; --page: #f3f2ef;
+    --blue: #0a66c2; --blue-dark: #004182; --blue-fill: #0a66c2;
+    --ai: #6d28d9; --ai-bg: rgba(124, 58, 237, 0.08); --ai-line: rgba(124, 58, 237, 0.24);
+    --success: #1f7a55; --warning: #b7791f; --danger: #b42318;
+    --radius: 8px; --shadow: 0 14px 34px rgba(23, 35, 60, 0.06);
+    --font: Aptos, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --grid-line: rgba(10, 102, 194, 0.04); --glow: rgba(10, 102, 194, 0.1);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #e6eaf2; --muted: #97a3b6; --faint: #6b778a; --line: #2a3344;
+    --surface: #161c28; --surface-alt: #1f2736; --page: #0f141e;
+    --blue: #6ab0f7; --blue-dark: #95c5fb; --blue-fill: #0a66c2;
+    --ai: #b794f6; --ai-bg: rgba(139, 92, 246, 0.12); --ai-line: rgba(139, 92, 246, 0.3);
+    --success: #34d399; --warning: #fbbf24; --danger: #f87171;
+    --shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+    --grid-line: rgba(106, 176, 247, 0.03); --glow: rgba(99, 102, 241, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ink: #e6eaf2; --muted: #97a3b6; --faint: #6b778a; --line: #2a3344;
+      --surface: #161c28; --surface-alt: #1f2736; --page: #0f141e;
+      --blue: #6ab0f7; --blue-dark: #95c5fb; --blue-fill: #0a66c2;
+      --ai: #b794f6; --ai-bg: rgba(139, 92, 246, 0.12); --ai-line: rgba(139, 92, 246, 0.3);
+      --success: #34d399; --warning: #fbbf24; --danger: #f87171;
+      --shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+      --grid-line: rgba(106, 176, 247, 0.03); --glow: rgba(99, 102, 241, 0.14);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scrollbar-gutter: stable; }
+  body {
+    margin: 0; min-width: 320px; min-height: 100vh; color: var(--ink); font-family: var(--font);
+    font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    background: linear-gradient(135deg, var(--glow), transparent 32%),
+      repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 48px), var(--page);
+    background-attachment: fixed;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  svg.i { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  .app-shell { width: min(1240px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 48px; }
+
+  /* Header */
+  .app-header { display: flex; align-items: flex-start; gap: 18px; padding: 8px 0 22px; }
+  .brand { width: 56px; height: 56px; flex: 0 0 56px; border-radius: 14px; box-shadow: 0 12px 28px rgba(99, 102, 241, 0.32); }
+  .header-copy { flex: 1 1 auto; min-width: 0; }
+  h1 { margin: 0; font-size: 2.6rem; line-height: 1.05; letter-spacing: -0.02em; font-weight: 800; }
+  .subtitle { max-width: 760px; margin: 8px 0 0; color: var(--muted); font-size: 1.05rem; }
+  .header-actions { display: flex; gap: 6px; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent); border-radius: 8px; background: var(--surface); color: var(--blue); }
+  .icon-btn:hover { border-color: var(--blue); background: var(--surface-alt); color: var(--blue-dark); }
+  .icon-btn.gh { border-color: #1f883d; background: #1f883d; color: #fff; box-shadow: 0 10px 24px rgba(31, 136, 61, 0.24); }
+  .icon-btn.gh:hover { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+  .icon-btn.has-dot { position: relative; }
+  .icon-btn.has-dot::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--surface); }
+
+  /* Doc-type chips */
+  .type-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { --pad: 14px; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 var(--pad); border: 1px solid rgba(100, 116, 139, 0.35); border-radius: 999px; background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--muted); font-size: 0.86rem; font-weight: 700; transition: border-color .15s, color .15s, box-shadow .15s; }
+  .chip:hover { border-color: rgba(100, 116, 139, 0.6); color: var(--ink); }
+  .chip.on { border-width: 3px; padding-inline: calc(var(--pad) - 2px); border-color: var(--blue); color: var(--ink); background: var(--surface); box-shadow: 0 6px 16px rgba(23, 35, 60, 0.08); }
+  .chip.on svg { color: var(--blue); }
+  .chip:disabled { opacity: .55; }
+  .type-desc { margin: 10px 2px 18px; color: var(--muted); font-size: 0.88rem; }
+  .type-desc b { color: var(--ink); font-weight: 600; }
+
+  /* Layout */
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
+  .panel { border: 1px solid rgba(100, 116, 139, 0.22); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+
+  /* AI prompt box */
+  .assist { margin: 0; padding: 14px; background: var(--ai-bg); border-bottom: 1px solid var(--ai-line); }
+  .assist-row { display: flex; align-items: flex-start; gap: 8px; }
+  .assist-icon { color: var(--ai); margin-top: 12px; }
+  .running .assist-icon { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .assist textarea { flex: 1 1 auto; min-height: 42px; max-height: 220px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); line-height: 1.45; resize: none; overflow-y: hidden; }
+  .assist textarea:focus { outline: none; border-color: var(--ai); box-shadow: 0 0 0 3px var(--ai-line); }
+  .primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--blue-fill); color: #fff; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 18px rgba(10, 102, 194, 0.22); }
+  .primary:hover:not(:disabled) { background: #004182; }
+  .primary:disabled { background: #9aa6b4; box-shadow: none; }
+  .primary.stop, .primary.stop:hover:not(:disabled) { background: var(--surface); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); box-shadow: none; }
+  .primary.stop:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0 26px; }
+  .suggestion { border: 1px solid var(--ai-line); border-radius: 999px; padding: 3px 11px; color: var(--ai); background: transparent; font-size: 0.79rem; font-weight: 600; }
+  .suggestion:hover:not(:disabled) { background: var(--ai-bg); }
+  .key-needed { display: flex; align-items: center; gap: 8px; margin: 10px 0 0 26px; padding: 9px 12px; border-radius: 8px; background: var(--surface); border: 1px dashed var(--ai-line); color: var(--muted); font-size: 0.86rem; }
+  .key-needed svg { color: var(--ai); }
+  .link-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ai); font-weight: 700; font-size: 0.86rem; padding: 0; white-space: nowrap; }
+
+  details.sources { margin: 12px 0 0 26px; }
+  details.sources summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+  details.sources summary::-webkit-details-marker { display: none; }
+  details.sources summary svg { transition: transform .15s; width: 16px; height: 16px; }
+  details.sources:not([open]) summary svg { transform: rotate(-90deg); }
+  .sources-hint { margin: 6px 0 10px; color: var(--muted); font-size: 0.85rem; }
+  .src-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ghost { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 0.88rem; font-weight: 600; }
+  .ghost:hover { border-color: var(--blue); color: var(--blue-dark); }
+  .ghost input[type=file] { display: none; }
+  .inline-input { display: flex; gap: 8px; margin-top: 10px; }
+  .inline-input input, .inline-input textarea { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 0; }
+  .inline-input textarea { min-height: 90px; resize: vertical; }
+  .inline-input.col { flex-direction: column; }
+  .inline-input .row-end { display: flex; gap: 8px; justify-content: flex-end; }
+  .ref-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .ref { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 600; font-size: 0.9rem; min-width: 0; }
+  .ref .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ref .meta { color: var(--muted); font-weight: 500; font-size: 0.82rem; white-space: nowrap; }
+  .ref button { border: 0; background: none; color: var(--muted); padding: 2px; display: inline-flex; }
+  .ref button:hover { color: var(--danger); }
+  .field-err { color: var(--danger); font-size: 0.82rem; margin: 6px 0 0; }
+
+  /* Options toolbar */
+  .options { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto auto auto; gap: 10px; align-items: end; padding: 12px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface-alt) 55%, var(--surface)); }
+  .opt label { display: block; font-size: 0.75rem; font-weight: 700; color: var(--muted); margin: 0 0 4px; text-transform: uppercase; letter-spacing: 0.02em; }
+  .opt input[type=text] { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 0.88rem; }
+  .budget { grid-column: 1 / -1; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+  .budget svg { width: 15px; height: 15px; }
+  .budget b { color: var(--ink); }
+  .budget.warn { color: var(--warning); }
+  .budget.warn b { color: var(--warning); }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); height: 36px; }
+  .stepper button { width: 30px; height: 100%; border: 0; background: none; color: var(--muted); font-weight: 700; font-size: 1rem; }
+  .stepper button:hover { color: var(--blue); }
+  .stepper output { min-width: 22px; text-align: center; font-weight: 700; font-size: 0.9rem; }
+  .opt label.switch { display: inline-flex; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0; font-size: 0.86rem; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; height: 36px; font-size: 0.86rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .switch input { appearance: none; width: 36px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; cursor: pointer; margin: 0; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+  .switch input:checked { background: var(--blue-fill); }
+  .switch input:checked::after { transform: translateX(16px); }
+
+  /* Document area */
+  .doc-bar { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .segmented { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(100, 116, 139, 0.12); }
+  .segmented button { padding: 4px 13px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 0.8rem; font-weight: 800; }
+  .segmented button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(23, 35, 60, 0.16); }
+  .doc-actions { margin-left: auto; display: inline-flex; gap: 4px; }
+  .tool { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); }
+  .tool:hover:not(:disabled) { border-color: var(--blue); background: var(--surface-alt); color: var(--blue-dark); }
+  .tool:disabled { opacity: .35; }
+  .doc-frame { padding: clamp(20px, 4vw, 44px) clamp(18px, 5vw, 56px); min-height: 520px; }
+  .doc-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 11px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.84rem; }
+  .doc-foot b { color: var(--ink); }
+
+  .doc { max-width: 720px; font-size: 1.02rem; line-height: 1.7; }
+  .doc h1 { font-size: clamp(1.7rem, 3.4vw, 2.3rem); line-height: 1.15; margin: 0 0 6px; }
+  .doc h1 + p { margin-top: 0; color: var(--muted); font-size: 0.86rem; }
+  .doc h1 + p em { font-style: normal; }
+  .doc h2 { font-size: 1.3rem; margin: 2em 0 0.5em; padding-bottom: 6px; border-bottom: 1px solid var(--line); letter-spacing: -0.01em; }
+  .doc h3 { font-size: 1.06rem; margin: 1.5em 0 0.4em; }
+  .doc a { color: var(--blue); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  .doc ul, .doc ol { padding-left: 1.3em; }
+  .doc li { margin: 0.25em 0; }
+  .doc blockquote { margin: 1em 0; padding: 2px 16px; border-left: 3px solid var(--blue); color: var(--muted); }
+  .doc code { font-family: var(--mono); font-size: .86em; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+  .doc pre { background: var(--surface-alt); padding: 12px; border-radius: 8px; overflow-x: auto; }
+  .doc table { border-collapse: collapse; font-size: 0.92rem; display: block; overflow-x: auto; margin: 1em 0; }
+  .doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+  .doc th { background: var(--surface-alt); }
+  .doc sup.c a { text-decoration: none; font-size: 0.72rem; font-weight: 700; color: var(--blue); padding: 0 1px; }
+  .doc .refs li { font-size: 0.9rem; color: var(--muted); word-break: break-word; }
+  .doc .refs li:target { background: var(--surface-alt); border-radius: 4px; }
+
+  .empty { display: grid; place-items: center; text-align: center; min-height: 440px; color: var(--muted); }
+  .empty h2 { margin: 0 0 6px; color: var(--ink); font-size: 1.3rem; }
+  .empty p { max-width: 460px; margin: 0 auto; }
+  .flow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 26px 0 0; }
+  .flow span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 0.8rem; font-weight: 700; color: var(--ink); }
+  .flow span svg { width: 15px; height: 15px; color: var(--blue); }
+  .flow i { color: var(--faint); font-style: normal; }
+  .skeleton { max-width: 720px; }
+  .skeleton .status { display: flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 600; margin-bottom: 26px; }
+  .skeleton .bar { height: 12px; border-radius: 6px; margin: 12px 0; background: linear-gradient(90deg, var(--surface-alt) 0%, var(--line) 50%, var(--surface-alt) 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
+  .skeleton .bar.h { height: 26px; width: 70%; margin-bottom: 24px; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .spin { animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .outline-sec { padding: 14px 0; border-bottom: 1px dashed var(--line); max-width: 760px; }
+  .outline-sec h3 { margin: 0 0 4px; font-size: 1rem; }
+  .outline-sec p { margin: 0 0 6px; color: var(--muted); font-size: 0.9rem; }
+  .q { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; padding: 3px 0; }
+  .q svg { width: 16px; height: 16px; margin-top: 3px; color: var(--faint); }
+  .q.done svg { color: var(--success); }
+  .q small { color: var(--muted); }
+  .evidence { max-width: 760px; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; }
+  .evidence h4 { margin: 0 0 8px; font-size: 0.95rem; }
+  .evidence div { color: var(--muted); font-size: 0.9rem; }
+  .evidence ul { margin: 0; padding-left: 1.2em; }
+
+  /* Right rail cards */
+  .rail { display: flex; flex-direction: column; gap: 14px; }
+  .card-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 800; font-size: 0.92rem; }
+  .card-head svg { color: var(--blue); }
+  .card-head .right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(10, 102, 194, 0.12); color: var(--blue-dark); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; }
+  .badge.ai { background: rgba(124, 58, 237, 0.14); color: var(--ai); }
+  .badge.ok { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+  .badge.err { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+  .badge.idle { background: rgba(100, 116, 139, 0.14); color: var(--muted); }
+  .badge svg { width: 12px; height: 12px; color: inherit; }
+  .card-body { padding: 6px 14px 12px; }
+  .agents { list-style: none; margin: 0; padding: 4px 0 0; }
+  .agent { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; }
+  .agent .ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-alt); color: var(--muted); transition: background .2s, color .2s; }
+  .agent .ico svg { width: 16px; height: 16px; }
+  .agent .name { font-weight: 700; font-size: 0.88rem; text-transform: capitalize; }
+  .agent .desc { color: var(--muted); font-size: 0.78rem; line-height: 1.3; }
+  .agent .state { font-size: 0.76rem; color: var(--faint); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+  .agent .state svg { width: 14px; height: 14px; }
+  .agent.working .ico { background: var(--blue-fill); color: #fff; }
+  .agent.working .state { color: var(--blue); }
+  .agent.done .ico { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+  .agent.done .state { color: var(--success); }
+  .agent.error .ico { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+  .agent.error .state { color: var(--danger); }
+  .meter { padding: 12px 14px; border-top: 1px solid var(--line); }
+  .meter-label { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--muted); margin-bottom: 7px; }
+  .meter-label b { color: var(--ink); }
+  .track { height: 8px; border-radius: 999px; background: rgba(100, 116, 139, 0.16); overflow: hidden; }
+  .track > div { height: 100%; border-radius: 999px; background: var(--success); transition: width .4s ease; }
+  .track.warn > div { background: var(--warning); }
+  .track.bad > div { background: var(--danger); }
+  .log { max-height: 260px; overflow-y: auto; padding: 4px 14px 10px; font-size: 0.8rem; }
+  .log div { display: grid; grid-template-columns: 74px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--line); line-height: 1.4; }
+  .log div:last-child { border-bottom: 0; }
+  .log b { font-weight: 700; color: var(--blue-dark); text-transform: capitalize; }
+  .log b.supervisor { color: var(--ai); }
+  .log b.gemini { color: var(--warning); }
+  .log span { color: var(--muted); word-break: break-word; }
+  .log em { font-style: normal; color: var(--faint); }
+  .muted-note { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 0.86rem; text-align: center; }
+  .score-row { display: flex; align-items: baseline; gap: 6px; padding: 12px 14px 4px; }
+  .score-row strong { font-size: 2.1rem; line-height: 1; }
+  .score-row span { color: var(--muted); }
+  .rounds { padding: 4px 14px 12px; font-size: 0.84rem; }
+  .round { padding: 8px 0; border-top: 1px dashed var(--line); }
+  .round b { font-weight: 700; }
+  .round p { margin: 3px 0 0; color: var(--muted); }
+  .round ul { margin: 4px 0 0; padding-left: 1.1em; color: var(--muted); }
+  .src-list { list-style: none; margin: 0; padding: 4px 14px 10px; max-height: 320px; overflow-y: auto; }
+  .src-list li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 0.84rem; }
+  .src-list li:last-child { border-bottom: 0; }
+  .src-list .n { color: var(--blue); font-weight: 800; }
+  .src-list a { color: var(--ink); text-decoration: none; font-weight: 600; word-break: break-word; }
+  .src-list a:hover { color: var(--blue); }
+  .src-list small { display: block; color: var(--muted); word-break: break-all; }
+  .hist { list-style: none; margin: 0; padding: 4px 6px 8px; max-height: 300px; overflow-y: auto; }
+  .hist button { width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 8px; padding: 8px; display: block; }
+  .hist button:hover { border-color: var(--line); background: var(--surface-alt); }
+  .hist b { display: block; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist small { color: var(--muted); font-size: 0.78rem; }
+
+  /* Alerts, modal, toast */
+  .alert { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 9%, transparent); color: var(--danger); font-size: 0.88rem; }
+  .modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(15, 23, 42, 0.45); }
+  .modal.open { display: flex; }
+  .modal-card { display: flex; flex-direction: column; gap: 14px; width: min(540px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; padding: 22px; border-radius: var(--radius); background: var(--surface); box-shadow: 0 30px 70px rgba(15, 23, 42, 0.3); }
+  .modal-card.wide { width: min(760px, 100%); }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; }
+  .modal-header h2 { margin: 0; font-size: 1.25rem; }
+  .hint { margin: 0; color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
+  .hint a { color: var(--blue); }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 0.86rem; font-weight: 700; }
+  .field input { min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 500; }
+  .field small { font-weight: 500; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+  .modal-actions .left { margin-right: auto; }
+  .test-result { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 600; margin: 0; }
+  .test-result.ok { color: var(--success); }
+  .test-result.bad { color: var(--danger); }
+  .help h3 { margin: 16px 0 6px; font-size: 0.98rem; }
+  .help ol, .help ul { margin: 0; padding-left: 20px; color: var(--muted); }
+  .help li { margin-bottom: 5px; }
+  .help kbd { font-family: var(--mono); font-size: 0.8rem; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-alt); color: var(--ink); }
+  .help code { font-family: var(--mono); font-size: 0.82rem; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: #17233c; color: #fff; font-size: 0.88rem; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,.25); transition: all .2s; z-index: 60; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast svg { color: #34d399; }
+
+
+  /* ── Source preview for citations ───────────────────────────────────────── */
+  .cite-card { position: fixed; z-index: 45; width: min(360px, calc(100% - 24px)); padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 18px 44px rgba(15, 23, 42, 0.24); }
+  .cite-card[hidden] { display: none !important; }
+  .cite-head { display: flex; align-items: center; gap: 8px; }
+  .cite-n { font-weight: 800; color: var(--blue); }
+  .cite-host { flex: 1; min-width: 0; color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cite-title { margin: 6px 0 12px; font-weight: 700; line-height: 1.35; word-break: break-word; }
+  .cite-actions { display: flex; gap: 8px; }
+  .cite-actions > * { flex: 1; justify-content: center; text-decoration: none; min-height: 40px; }
+  .doc sup.c a { display: inline-block; padding: 2px 3px; margin: -2px -1px; border-radius: 4px; }
+  .doc sup.c a:hover, .doc sup.c a.on { background: var(--surface-alt); }
+
+  /* ── Touch polish ─────────────────────────────────────────────────────── */
+  button, a, summary, label, .chip { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .primary:active:not(:disabled), .ghost:active, .chip:active, .suggestion:active, .icon-btn:active, .tool:active:not(:disabled) { transform: scale(0.97); }
+  .modal-card, .log, .src-list, .hist { overscroll-behavior: contain; }
+  .doc-frame, .panel { scroll-margin-top: calc(76px + env(safe-area-inset-top)); }
+
+  /* ── Responsive (modelled on Polypost: one column ≤1080px, compact chips, phone layout ≤640px) ── */
+  .subtitle .short, .key-msg .short, .btn-short { display: none; }
+  .dock { display: none; }
+  @media (max-width: 1080px) {
+    .app-shell { width: min(760px, calc(100% - 24px)); padding-top: 18px; }
+    .workspace { grid-template-columns: 1fr; }
+    .rail { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+    .type-chips { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 4px; scrollbar-width: none; padding: 4px; margin: 0 -4px; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+    .type-chips::-webkit-scrollbar { display: none; }
+    .chip { --pad: 13px; flex: 0 0 auto; min-height: 40px; font-size: 0.84rem; white-space: nowrap; scroll-snap-align: start; }
+    .chip.on { box-shadow: none; }
+    .chip:last-child { margin-right: 32px; }
+    /* Floating progress dock: the agent cards sit below the document on narrow screens. */
+    .dock { position: fixed; z-index: 40; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22); max-width: 736px; margin: 0 auto; }
+    .dock[hidden] { display: none !important; }
+    .dock-info { flex: 1; min-width: 0; }
+    .dock-label { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; margin-bottom: 6px; }
+    .dock-label b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+    .dock-label span:last-child { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .dock-label svg { width: 16px; height: 16px; color: var(--blue); }
+    .dock .track { height: 6px; }
+    .dock-btn { min-height: 44px !important; padding: 0 14px !important; font-size: 0.88rem; }
+    body.has-dock { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+    body.has-dock .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
+    body.has-dock .cite-card { bottom: calc(92px + env(safe-area-inset-bottom)) !important; }
+  }
+  @media (max-width: 820px) {
+    .options { grid-template-columns: auto auto 1fr; }
+    .options .opt:nth-child(1), .options .opt:nth-child(2) { grid-column: 1 / -1; }
+    .options .opt:nth-child(5) { justify-self: end; }
+  }
+  @media (max-width: 640px) {
+    .app-shell { width: calc(100% - 24px); padding: 0 0 32px; }
+    /* Slim sticky app bar: logo, name and the three actions stay in reach while scrolling. */
+    .app-header { position: sticky; top: 0; z-index: 30; align-items: center; gap: 10px; margin: 0 -12px 12px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: color-mix(in srgb, var(--page) 86%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s; }
+    .app-header.scrolled { border-bottom-color: var(--line); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); }
+    .brand { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; box-shadow: 0 6px 14px rgba(99, 102, 241, 0.28); }
+    .header-copy { flex: 1 1 auto; min-width: 0; }
+    h1 { font-size: 1.4rem; letter-spacing: -0.015em; white-space: nowrap; }
+    .subtitle { display: none; }
+    .key-msg .long, .btn-long { display: none; }
+    .key-msg .short, .btn-short { display: inline; }
+    .intro-phone { display: block !important; margin: 0 2px 12px; color: var(--muted); font-size: 0.95rem; }
+    .header-actions { gap: 4px; }
+    .icon-btn { width: 44px; height: 44px; border-color: transparent; background: transparent; }
+    .icon-btn:hover { border-color: transparent; }
+    .icon-btn.gh { display: none; }
+    .type-desc { font-size: 0.86rem; margin: 6px 2px 14px; }
+    .type-desc .secs { display: none; }
+    .assist { padding: 12px; }
+    .assist-row { flex-wrap: wrap; }
+    .assist-icon { display: none; }
+    .assist textarea { flex-basis: 100%; min-height: 52px; }
+    .assist .primary { flex: 1 1 100%; min-height: 48px; margin-left: 0; font-size: 1rem; }
+    .suggestions, details.sources, .key-needed { margin-left: 0; }
+    .suggestions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; scroll-snap-type: x proximity; }
+    .suggestions::-webkit-scrollbar { display: none; }
+    .suggestion { flex: 0 0 auto; min-height: 40px; max-width: 82vw; padding: 0 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; scroll-snap-align: start; }
+    /* Free-mode notice: text on top, a full-width button below */
+    .key-needed { flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 12px; }
+    .key-needed > svg { margin-top: 2px; }
+    .key-needed .key-msg { flex: 1 1 calc(100% - 30px); line-height: 1.45; }
+    .key-needed .link-btn { flex: 1 1 100%; margin: 0; justify-content: center; min-height: 44px; border: 1px solid var(--ai-line); border-radius: 8px; }
+    details.sources summary { min-height: 44px; }
+    .src-buttons .ghost { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+    .inline-input:not(.col) { flex-wrap: wrap; }
+    .inline-input:not(.col) input { flex-basis: 100%; min-height: 44px; }
+    .inline-input:not(.col) .primary { flex: 1; }
+    .ref { padding: 10px 12px; }
+    .ref button { width: 44px; height: 44px; justify-content: center; align-items: center; margin: -8px -8px -8px 0; }
+    .options { padding: 12px; gap: 12px 10px; }
+    .opt input[type=text] { min-height: 44px; }
+    .doc-bar { padding: 8px 10px; gap: 8px; }
+    .segmented { flex: 1 1 100%; }
+    .segmented button { flex: 1; min-height: 40px; padding: 0 8px; }
+    .doc-actions { margin-left: auto; gap: 2px; }
+    .tool { width: 44px; height: 44px; }
+    .doc-frame { padding: 22px 16px 28px; min-height: 0; }
+    .empty { min-height: 280px; }
+    .flow { gap: 4px; }
+    .doc { font-size: 1.03rem; line-height: 1.7; }
+    .doc h1 { font-size: 1.6rem; }
+    .doc h2 { font-size: 1.2rem; }
+    .doc li { margin: 0.45em 0; }
+    .doc sup.c a { padding: 6px 4px; margin: -6px -2px; }
+    .doc-foot { padding: 10px 14px; gap: 4px 14px; font-size: 0.82rem; }
+    .rail { grid-template-columns: 1fr; }
+    .agent { padding: 8px 0; }
+    .hist button { min-height: 52px; }
+    .src-list li { padding: 10px 0; }
+    .two { grid-template-columns: 1fr; }
+    /* Source preview becomes a bottom sheet */
+    .cite-card { left: 12px !important; right: 12px; top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; width: auto; border-radius: 16px; padding: 16px; }
+    .cite-actions > * { min-height: 44px; }
+    /* Dialogs become bottom sheets */
+    .modal { align-items: flex-end; padding: 0; }
+    .modal-card, .modal-card.wide { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); animation: sheet-up .22s ease-out; }
+    @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+    .modal-card::before { content: ""; display: block; width: 40px; height: 4px; margin: -6px auto 2px; border-radius: 4px; background: var(--line); }
+    .modal-actions { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); margin: 0 -16px calc(-18px - env(safe-area-inset-bottom)); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+    .modal-actions .left { margin-right: 0; }
+    .modal-actions .ghost, .modal-actions .primary { flex: 1 1 0; min-height: 44px; justify-content: center; padding: 0 10px; }
+    .modal-actions .test-result { order: -1; flex: 1 1 100%; }
+    .modal-actions .test-result:empty { display: none; }
+    .modal .tool[data-close] { width: 44px; height: 44px; }
+    .field input { min-height: 44px; }
+  }
+  @media (max-width: 374px) {
+    h1 { font-size: 1.22rem; }
+    .brand { width: 32px; height: 32px; flex-basis: 32px; }
+    .icon-btn { width: 40px; height: 40px; }
+    .header-actions { gap: 0; }
+  }
+  /* Touch devices (phones and tablets): 16px fields stop iOS zooming in; 44px hit areas. */
+  @media (pointer: coarse) {
+    input, textarea, select { font-size: 16px !important; }
+    .tool { min-width: 44px; min-height: 44px; }
+    .chip { min-height: 40px; }
+    .suggestion { min-height: 40px; }
+    .segmented button { min-height: 40px; }
+    .stepper { height: 44px; }
+    .stepper button { width: 44px; }
+    .switch { height: 44px; }
+    details.sources summary { min-height: 44px; }
+    .key-needed .link-btn { min-height: 44px; }
+    .src-buttons .ghost { min-height: 44px; }
+    .hist button { min-height: 48px; }
+    .opt input[type=text] { min-height: 44px; }
+  }
+  /* Short landscape phones: keep the dock and sheets compact */
+  @media (max-height: 480px) and (orientation: landscape) {
+    .dock { padding: 6px 8px 6px 12px; }
+    .modal-card, .modal-card.wide { max-height: 96dvh; }
+  }
+  .modal-card { max-height: calc(100dvh - 40px); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  @media print {
+    body { background: #fff; }
+    .app-header, .intro-phone, .type-chips, .type-desc, .assist, .options, .doc-bar, .doc-foot, .rail, .toast, .modal, .dock, .cite-card { display: none !important; }
+    .app-shell { width: 100%; padding: 0; }
+    .workspace { display: block; }
+    .panel { border: 0; box-shadow: none; }
+    .doc-frame { padding: 0; }
+    .doc { max-width: none; color: #000; }
+  }
+</style>
 </head>
 <body>
-
-<header class="topbar">
-  <div class="brand">
-    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M10 9h9l4 4v10H10z"/><path d="M13 17h7M13 20.5h5"/></svg>
-    <div>
-      <div class="brand-name">LedgerHush</div>
-      <div class="brand-tag">Private, offline invoice intelligence</div>
+<div class="app-shell">
+  <header class="app-header">
+    <svg class="brand" viewBox="0 0 48 48" aria-hidden="true">
+      <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs>
+      <rect width="48" height="48" rx="12" fill="url(#bg)"/>
+      <g transform="translate(10 10) scale(1.17)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/>
+      </g>
+    </svg>
+    <div class="header-copy">
+      <h1>Scriptorium</h1>
+      <p class="subtitle">Commission a document once.<span class="long"> A team of AI agents researches the live web, drafts every section in parallel and fact-checks itself — returning a structured, cited draft.</span><span class="short"> AI agents research, draft and fact-check it for you.</span></p>
     </div>
-  </div>
-  <nav class="tabs" role="tablist">
-    <button class="tab active" data-view="process" role="tab">Process</button>
-    <button class="tab" data-view="invoices" role="tab">Invoices <span id="tab-count" class="count"></span></button>
-  </nav>
-  <div class="engine" id="engine-pill" title="Extraction engine status">
-    <span class="dot"></span><span id="engine-text">Connecting…</span>
-  </div>
-</header>
+    <div class="header-actions">
+      <button class="icon-btn" id="helpBtn" title="How it works" aria-label="How it works"></button>
+      <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"></button>
+      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"></button>
+    </div>
+  </header>
 
-<div id="mode-banner" class="banner hidden"></div>
+  <p class="intro-phone" hidden>AI agents research, draft and fact-check a cited document for you.</p>
+  <nav class="type-chips" id="types" aria-label="Document type"></nav>
+  <p class="type-desc" id="typeDesc"></p>
 
-<main>
-  <!-- ============ PROCESS VIEW ============ -->
-  <section id="view-process" class="view">
-    <div class="grid-2">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Add invoices</h2>
-          <button id="btn-sample" class="btn ghost small" type="button">Load sample</button>
+  <div class="workspace">
+    <main class="panel" id="main">
+      <section class="assist" id="assist">
+        <div class="assist-row">
+          <span class="assist-icon" data-icon="sparkles"></span>
+          <label for="topic" class="sr-only">Topic</label>
+          <textarea id="topic" rows="1" autocapitalize="sentences" enterkeyhint="go" placeholder="What should Scriptorium research and write about?  (⌘/Ctrl + Enter to draft)"></textarea>
+          <button class="primary" id="go"><span data-icon="feather"></span><span>Draft</span></button>
         </div>
-        <label id="dropzone" class="dropzone" tabindex="0">
-          <input id="file-input" type="file" multiple hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-          <strong>Drop files here or click to choose</strong>
-          <span id="drop-hint" class="muted">PDF, scans (PNG/JPG/TIFF), Word, email, text</span>
-        </label>
-        <div class="divider"><span>or paste text</span></div>
-        <textarea id="input-doc" spellcheck="false" placeholder="Paste the text of an invoice here…"></textarea>
-        <div class="controls">
-          <label class="field-inline">Engine
-            <select id="opt-mode">
-              <option value="auto">Auto (LLM + rules)</option>
-              <option value="rules">Rule engine only</option>
-              <option value="llm">Local LLM required</option>
-            </select>
-          </label>
-          <label class="check"><input id="opt-save" type="checkbox" checked> Save to ledger</label>
-          <button id="btn-run" class="btn primary" type="button">Process</button>
+        <div class="key-needed" id="keyNeeded" hidden>
+          <span data-icon="key"></span>
+          <span id="keyMsg" class="key-msg">Connect a Gemini API key to start drafting.</span>
+          <button class="link-btn" id="keyLink">Add key <span data-icon="arrow"></span></button>
         </div>
-        <ul id="queue" class="queue"></ul>
+        <div class="suggestions" id="suggestions"></div>
+        <details class="sources" id="sourcesBox">
+          <summary><span data-icon="chevron"></span>Reference sources <span id="refCount"></span></summary>
+          <p class="sources-hint">Give the researchers your own material to search and cite alongside the web — notes, reports, transcripts or articles.</p>
+          <div class="src-buttons">
+            <label class="ghost"><span data-icon="file"></span>Add file<input type="file" id="fileInput" multiple accept=".md,.markdown,.txt,.csv,.json,.html,.htm,text/*" /></label>
+            <button class="ghost" id="addUrlBtn" type="button"><span data-icon="globe"></span>Add URL</button>
+            <button class="ghost" id="pasteBtn" type="button"><span data-icon="type"></span>Paste text</button>
+          </div>
+          <div class="inline-input" id="urlRow" hidden>
+            <input type="url" id="urlInput" placeholder="https://example.com/article" />
+            <button class="primary" id="urlAdd" type="button" style="min-height:38px">Add</button>
+          </div>
+          <div class="inline-input col" id="pasteRow" hidden>
+            <input type="text" id="pasteName" placeholder="Name (optional)" />
+            <textarea id="pasteText" placeholder="Paste notes, an article or a transcript…"></textarea>
+            <div class="row-end"><button class="ghost" id="pasteCancel" type="button">Cancel</button><button class="primary" id="pasteAdd" type="button" style="min-height:38px">Add text</button></div>
+          </div>
+          <p class="field-err" id="refErr" hidden></p>
+          <div class="ref-list" id="refList"></div>
+        </details>
+      </section>
+
+      <div class="options">
+        <div class="opt"><label for="audience">Audience</label><input type="text" id="audience" /></div>
+        <div class="opt wide"><label for="instructions">Instructions</label><input type="text" id="instructions" placeholder="Tone, focus, things to include or avoid" /></div>
+        <div class="opt"><label>Questions</label><div class="stepper" data-key="maxQuestions" data-min="1" data-max="20"><button type="button" aria-label="Fewer questions">−</button><output>6</output><button type="button" aria-label="More questions">+</button></div></div>
+        <div class="opt"><label>Revisions</label><div class="stepper" data-key="maxRevisions" data-min="0" data-max="3"><button type="button" aria-label="Fewer revisions">−</button><output>1</output><button type="button" aria-label="More revisions">+</button></div></div>
+        <div class="opt"><label>Research</label><label class="switch" title="Search the live web with Google Search grounding"><input type="checkbox" id="web" checked />Live web</label></div>
+        <p class="budget" id="budget"></p>
       </div>
 
-      <div class="panel">
-        <div class="panel-head"><h2>Pipeline</h2><span id="run-meta" class="muted small"></span></div>
-        <ol class="steps" id="steps">
-          <li data-step="load_document"><span class="step-dot"></span><b>Load</b><small>read file / OCR</small></li>
-          <li data-step="extract"><span class="step-dot"></span><b>Extract</b><small>rules + local LLM</small></li>
-          <li data-step="validate"><span class="step-dot"></span><b>Validate</b><small>normalise schema</small></li>
-          <li data-step="detect_anomalies"><span class="step-dot"></span><b>Check</b><small>math, dates, duplicates</small></li>
-          <li data-step="persist"><span class="step-dot"></span><b>Save</b><small>local ledger</small></li>
-        </ol>
-        <div id="result" class="result empty">
-          <p class="muted">Results appear here. Nothing leaves this computer.</p>
+      <div class="doc-bar">
+        <div class="segmented" id="views">
+          <button data-view="document" class="on">Document</button>
+          <button data-view="outline">Outline</button>
+          <button data-view="evidence">Evidence</button>
+        </div>
+        <div class="doc-actions">
+          <button class="tool" id="copyBtn" title="Copy Markdown" aria-label="Copy Markdown" disabled></button>
+          <button class="tool" id="mdBtn" title="Download .md" aria-label="Download Markdown" disabled></button>
+          <button class="tool" id="htmlBtn" title="Download .html" aria-label="Download HTML" disabled></button>
+          <button class="tool" id="printBtn" title="Print / save as PDF" aria-label="Print or save as PDF" disabled></button>
+          <button class="tool" id="shareBtn" title="Share" aria-label="Share document" disabled hidden></button>
         </div>
       </div>
-    </div>
-  </section>
+      <div class="doc-frame" id="frame"></div>
+      <div class="doc-foot" id="foot" hidden></div>
+    </main>
 
-  <!-- ============ INVOICES VIEW ============ -->
-  <section id="view-invoices" class="view hidden">
-    <div class="stats" id="stats"></div>
-    <div class="panel">
-      <div class="toolbar">
-        <input id="search" type="search" placeholder="Search vendor, invoice #, customer, file…">
-        <select id="filter-review">
-          <option value="">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="paid">Paid</option>
-          <option value="rejected">Rejected</option>
-        </select>
-        <select id="filter-flag">
-          <option value="">Flagged + clean</option>
-          <option value="1">Flagged only</option>
-          <option value="0">Clean only</option>
-        </select>
-        <span class="spacer"></span>
-        <button id="btn-export-csv" class="btn ghost small" type="button">Export CSV</button>
-        <button id="btn-export-json" class="btn ghost small" type="button">Export JSON</button>
-      </div>
-      <div class="table-wrap">
-        <table class="table">
-          <thead><tr><th>#</th><th>Date</th><th>Vendor</th><th>Invoice</th><th class="num">Total</th><th>Due</th><th>Review</th><th>Checks</th></tr></thead>
-          <tbody id="invoice-rows"></tbody>
-        </table>
-        <p id="empty-ledger" class="muted empty-ledger hidden">No invoices yet — process one on the Process tab.</p>
-      </div>
-    </div>
-  </section>
-</main>
-
-<!-- ============ DETAIL DRAWER ============ -->
-<div id="drawer-backdrop" class="backdrop hidden"></div>
-<aside id="drawer" class="drawer hidden" aria-hidden="true">
-  <div class="drawer-head">
-    <h2 id="drawer-title">Invoice</h2>
-    <button id="drawer-close" class="btn ghost small" type="button" aria-label="Close">✕</button>
+    <aside class="rail">
+      <section class="panel">
+        <div class="card-head"><span data-icon="users"></span>Agent team<span class="right" id="runBadge"><span class="badge idle">Idle</span></span></div>
+        <ul class="agents" id="agents" style="padding:4px 14px 6px"></ul>
+        <div class="meter">
+          <div class="meter-label"><span id="stageLabel">Waiting for a topic</span><b id="stagePct">0%</b></div>
+          <div class="track"><div id="stageBar" style="width:0%"></div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="card-head"><span data-icon="gauge"></span>Quality<span class="right" id="qualityBadge"></span></div>
+        <div id="quality"><p class="muted-note">The reviewer scores each draft against the document type's rubric.</p></div>
+      </section>
+      <section class="panel">
+        <div class="card-head"><span data-icon="activity"></span>Activity<span class="right" id="activityCount"></span></div>
+        <div class="log" id="log"><p class="muted-note" style="padding:14px 0">Every supervisor decision and agent result appears here.</p></div>
+      </section>
+      <section class="panel">
+        <div class="card-head"><span data-icon="link"></span>Sources<span class="right" id="srcCount"></span></div>
+        <div id="sources"><p class="muted-note">Cited sources appear once the draft is assembled.</p></div>
+      </section>
+      <section class="panel">
+        <div class="card-head"><span data-icon="history"></span>History</div>
+        <ul class="hist" id="history"></ul>
+      </section>
+    </aside>
   </div>
-  <div id="drawer-body"></div>
-</aside>
+</div>
 
-<template id="tpl-invoice">
-  <div class="inv">
-    <div class="inv-status"></div>
-    <form class="inv-form" autocomplete="off">
-      <div class="fields">
-        <label>Vendor<input name="vendor_name"></label>
-        <label>Invoice #<input name="invoice_number"></label>
-        <label>Invoice date<input name="invoice_date" placeholder="YYYY-MM-DD"></label>
-        <label>Due date<input name="due_date" placeholder="YYYY-MM-DD"></label>
-        <label>Bill to<input name="bill_to"></label>
-        <label>Currency<input name="currency" maxlength="3"></label>
-        <label>Subtotal<input name="subtotal" inputmode="decimal"></label>
-        <label>Tax<input name="tax" inputmode="decimal"></label>
-        <label class="total">Total<input name="total_amount" inputmode="decimal"></label>
-      </div>
-      <div class="items-head"><h3>Line items</h3><button class="btn ghost small add-item" type="button">+ Add line</button></div>
-      <table class="items">
-        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Amount</th><th></th></tr></thead>
-        <tbody></tbody>
-        <tfoot><tr><td>Lines total</td><td></td><td></td><td class="num items-sum"></td><td></td></tr></tfoot>
-      </table>
-    </form>
-    <div class="anomalies"></div>
-    <div class="meta muted small"></div>
-    <div class="actions">
-      <button class="btn small act-save" type="button" title="Re-check and save your corrections">Save corrections</button>
-      <span class="spacer"></span>
-      <button class="btn small ok act-approve" type="button">Approve</button>
-      <button class="btn small act-paid" type="button">Mark paid</button>
-      <button class="btn small warn act-reject" type="button">Reject</button>
-      <button class="btn small danger act-delete" type="button">Delete</button>
+<div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-card">
+    <div class="modal-header"><h2 id="settingsTitle">Settings</h2><button class="tool" data-close aria-label="Close"></button></div>
+    <p class="hint" id="keyPrivacy">Scriptorium uses Google Gemini. Create a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It is saved to the <code>.env</code> file on this computer and never leaves it except in requests to Google.</p>
+    <p class="hint"><b>Free keys</b> allow about 20 requests per model per day; one document uses roughly 12–25. Scriptorium moves to another model when one runs out. For heavier use, <a href="https://aistudio.google.com/" target="_blank" rel="noopener">enable billing in AI Studio</a> — limits rise immediately and a document typically costs a few cents.</p>
+    <label class="field">Gemini API key<input type="password" id="sKey" autocomplete="off" placeholder="Paste your key" /><small id="sKeyHint"></small></label>
+    <div class="two">
+      <label class="field">Model<input type="text" id="sModel" list="models" /></label>
+      <label class="field">Research model <input type="text" id="sResearch" list="models" placeholder="Same as model" /></label>
     </div>
-    <details class="raw"><summary>Original text</summary><pre></pre></details>
+    <datalist id="models"><option value="gemini-3.8-flash"><option value="gemini-flash-latest"><option value="gemini-3.5-flash-lite"></datalist>
+    <p class="hint" id="sModelHint" style="margin-top:-6px"></p>
+    <div class="two">
+      <label class="field">Pass score (1–10)<input type="number" id="sPass" min="1" max="10" /><small>Reviewer score that ends revisions.</small></label>
+      <label class="field">Parallel calls<input type="number" id="sConc" min="1" max="16" /><small>Lower this if you hit rate limits.</small></label>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost left" id="sTest" type="button"><span data-icon="plug"></span><span class="btn-long">Test connection</span><span class="btn-short">Test</span></button>
+      <p class="test-result" id="sResult"></p>
+      <button class="ghost" data-close type="button">Cancel</button>
+      <button class="primary" id="sSave" type="button">Save</button>
+    </div>
   </div>
-</template>
+</div>
 
-<div id="toast" class="toast hidden" role="status"></div>
+<div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <div class="modal-card wide help">
+    <div class="modal-header"><h2 id="helpTitle">How Scriptorium works</h2><button class="tool" data-close aria-label="Close"></button></div>
+    <p class="hint">A LangGraph Supervisor-Worker pipeline. The supervisor never writes — it decides who works next and when the document is good enough.</p>
+    <h3>The agent team</h3>
+    <ol>
+      <li><b>Planner</b> outlines the document for its type and writes sharp research questions.</li>
+      <li><b>Researchers</b> answer every question <i>in parallel</i> using Gemini with Google Search grounding, plus any reference sources you attached.</li>
+      <li><b>Collator</b> merges and de-duplicates all sources into one numbered registry.</li>
+      <li><b>Writers</b> draft every section <i>in parallel</i>, citing only real sources.</li>
+      <li><b>Assembler</b> removes invalid citations, renumbers them and builds the references.</li>
+      <li><b>Reviewer</b> scores the draft against the rubric. Below the pass score, the supervisor researches the gaps and sends writers back to revise.</li>
+    </ol>
+    <h3>Free mode vs. Gemini mode</h3>
+    <ul>
+      <li><b>Free mode</b> (no key): researchers search Wikipedia and OpenAlex (250M+ scholarly works). The draft is built from quoted sentences of those sources, each cited and linked — nothing is invented.</li>
+      <li><b>Gemini mode</b> (free API key in Settings): researchers use Google Search grounding and writers produce an AI-written synthesis, reviewed and revised against the rubric.</li>
+    </ul>
+    <h3>Tips</h3>
+    <ul>
+      <li>Be specific: “EU offshore wind costs since 2020 for a finance audience” beats “wind power”.</li>
+      <li>Attach reference sources to ground the document in your own material. Turn off <b>Live web</b> to use only them.</li>
+      <li>More questions = broader evidence; more revisions = more polish. Both take longer.</li>
+      <li>Every run is saved to the <code>output/</code> folder and listed under History.</li>
+    </ul>
+    <h3>Shortcuts</h3>
+    <ul><li><kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> — draft &nbsp;·&nbsp; <kbd>Esc</kbd> — close dialogs</li></ul>
+    <h3 id="helpSourceH" hidden>Source code</h3>
+    <ul id="helpSource" hidden><li><a id="helpRepo" target="_blank" rel="noopener">View Scriptorium on GitHub</a> — open source under the MIT licence.</li></ul>
+    <h3>Install it</h3>
+    <ul><li>On a phone, use your browser's <b>Share → Add to Home Screen</b> (iPhone) or <b>Install app</b> (Android) to open Scriptorium like an app.</li></ul>
+    <h3>Run it locally</h3>
+    <ul><li><code>git clone</code> the repository, then <code>npm install</code> and <code>npm run web</code> — adds a local research corpus (<code>./data</code>) and saves every document to disk.</li></ul>
+    <h3>Command line</h3>
+    <ul><li><code>npm run draft -- "your topic" --type policy-memo</code></li><li><code>npm run bench</code> — benchmark all document types</li></ul>
+  </div>
+</div>
 
-<footer class="footer">
-  LedgerHush · runs on your machine · <a href="https://github.com/valentinakiyungi/local-invoice-processor" target="_blank" rel="noopener">source</a>
-</footer>
+<div class="dock" id="dock" aria-live="polite" hidden>
+  <div class="dock-info">
+    <div class="dock-label"><span id="dockIcon"></span><b id="dockLabel">Working…</b><span id="dockPct">0%</span></div>
+    <div class="track"><div id="dockBar" style="width:0%"></div></div>
+  </div>
+  <button class="ghost dock-btn" id="dockView" type="button">Agents</button>
+  <button class="primary stop dock-btn" id="dockStop" type="button">Stop</button>
+</div>
 
-<script src="app.js"></script>
+<div class="cite-card" id="citeCard" role="dialog" aria-modal="false" aria-labelledby="citeTitle" hidden>
+  <div class="cite-head"><span class="cite-n" id="citeN"></span><span class="cite-host" id="citeHost"></span><button class="tool" id="citeClose" type="button" aria-label="Close source preview"></button></div>
+  <p class="cite-title" id="citeTitle"></p>
+  <div class="cite-actions"><a class="primary" id="citeOpen" target="_blank" rel="noopener">Open source</a><button class="ghost" id="citeJump" type="button">In references</button></div>
+</div>
+
+<div class="toast" id="toast" role="status"><span data-icon="check"></span><span id="toastText"></span></div>
+
+<script>
+// ── Icons (Lucide-style strokes) ──────────────────────────────────────────────
+const I = {
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4M22 5h-4"/>',
+  feather: '<path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22M17.5 15H9"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  settings: '<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  report: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+  book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  landmark: '<path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+  pen: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  printer: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  gauge: '<path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  circle: '<circle cx="12" cy="12" r="9"/>',
+  loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  supervisor: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/>',
+  planner: '<path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/>',
+  researcher: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  collator: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83ZM22 17.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  writer: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  assembler: '<path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/>',
+  reviewer: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+};
+const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ""}</svg>`;
+const hydrateIcons = (root = document) => root.querySelectorAll("[data-icon]").forEach((el) => { el.outerHTML = icon(el.dataset.icon, el.className); });
+
+const TYPE_ICON = { "research-report": "report", "literature-review": "book", "executive-brief": "briefcase", "policy-memo": "landmark", "technical-whitepaper": "cpu", "blog-article": "pen", "grant-proposal": "award" };
+const AGENTS = [
+  ["supervisor", "Routes work and decides when it's done"],
+  ["planner", "Outlines sections and research questions"],
+  ["researcher", "Searches the web in parallel"],
+  ["collator", "Merges and de-duplicates sources"],
+  ["writer", "Drafts every section in parallel"],
+  ["assembler", "Validates citations, builds references"],
+  ["reviewer", "Scores the draft against the rubric"],
+];
+const STAGES = [["planner", "Planning the outline"], ["researcher", "Researching in parallel"], ["writer", "Drafting sections"], ["reviewer", "Reviewing the draft"], ["done", "Complete"]];
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("scriptorium:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("scriptorium:" + k, JSON.stringify(v)); } catch {} },
+};
+const fmtChars = (n) => n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k chars` : `${n} chars`;
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+function toast(msg) { $("toastText").textContent = msg; $("toast").classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").classList.remove("show"), 1800); }
+
+// Minimal, escape-first Markdown renderer (no CDN; safe by construction).
+function inline(t) {
+  return esc(t)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[(\d+)\](?!\()/g, '<sup class="c"><a href="#ref-$1">[$1]</a></sup>');
+}
+function md(src) {
+  const lines = String(src).replace(/\r/g, "").split("\n"); const out = []; let i = 0;
+  const isList = (l) => /^\s*([-*+]|\d+\.)\s+/.test(l);
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    const h = l.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { const n = h[1].length; out.push(`<h${n}>${inline(h[2])}</h${n}>`); i++; continue; }
+    if (/^```/.test(l)) { const b = []; i++; while (i < lines.length && !/^```/.test(lines[i])) b.push(lines[i++]); i++; out.push(`<pre><code>${esc(b.join("\n"))}</code></pre>`); continue; }
+    if (/^\|.*\|\s*$/.test(l) && /^\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
+      const row = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const head = row(l); i += 2; const body = [];
+      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    const lm = l.match(/^\s*([-*+]|\d+\.)\s+/);
+    if (lm) {
+      const ordered = /\d/.test(lm[1]); const items = [];
+      while (i < lines.length && isList(lines[i])) {
+        let item = lines[i++].replace(/^\s*([-*+]|\d+\.)\s+/, "");
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !isList(lines[i])) item += " " + lines[i++].trim();
+        items.push(`<li>${inline(item)}</li>`);
+      }
+      out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`); continue;
+    }
+    if (/^>\s?/.test(l)) { const b = []; while (i < lines.length && /^>\s?/.test(lines[i])) b.push(lines[i++].replace(/^>\s?/, "")); out.push(`<blockquote>${inline(b.join(" "))}</blockquote>`); continue; }
+    const b = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|```|\s*([-*+]|\d+\.)\s+|>|\|)/.test(lines[i])) b.push(lines[i++]);
+    if (!b.length) b.push(lines[i++]);
+    out.push(`<p>${inline(b.join(" "))}</p>`);
+  }
+  return out.join("\n");
+}
+// References are rendered from structured data so each entry gets a stable anchor.
+function docHtml(markdown, refs) {
+  const cut = markdown.search(/\n## References\s*\n/);
+  let html = md(cut >= 0 ? markdown.slice(0, cut) : markdown);
+  if (refs?.length) {
+    html += `<h2>References</h2><ol class="refs">${refs.map((r) => `<li id="ref-${r.id}">${r.kind === "web" ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a> — ${esc(host(r.url))}` : `${esc(r.title)} <em>(attached document)</em>`}</li>`).join("")}</ol>`;
+  } else if (cut >= 0) html += md(markdown.slice(cut));
+  return html;
+}
+
+// ── API layer: local Node server, or the in-browser pipeline on GitHub Pages ─────
+const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const serverApi = {
+  mode: "server",
+  config: async () => (await fetch("/api/config")).json(),
+  getSettings: async () => (await fetch("/api/settings")).json(),
+  saveSettings: async (b) => (await post("/api/settings", b)).json(),
+  testKey: async (b) => (await post("/api/settings/test", b)).json(),
+  models: async (b) => (await post("/api/models", b)).json(),
+  fetchUrl: async (url) => { const r = await post("/api/fetch-url", { url }); return r.json(); },
+  history: async () => (await fetch("/api/history")).json(),
+  historyItem: async (id) => (await fetch(`/api/history/${encodeURIComponent(id)}`)).json(),
+  async startRun(body, onEvent) {
+    const r = await post("/api/runs", body);
+    const j = await r.json();
+    if (!r.ok) throw Object.assign(new Error(j.error), { code: j.code });
+    const es = new EventSource(`/api/runs/${j.id}/events`);
+    let finished = false;
+    es.onmessage = async (m) => {
+      const ev = JSON.parse(m.data);
+      if (ev.type === "done") {
+        es.close(); finished = true;
+        onEvent({ type: "result", result: await (await fetch(`/api/runs/${j.id}/run.json`)).json() });
+      } else {
+        if (ev.type === "error") { es.close(); finished = true; }
+        onEvent(ev);
+      }
+    };
+    es.onerror = () => { if (es.readyState === 2 && !finished) onEvent({ type: "error", message: "Lost connection to the Scriptorium server." }); };
+    return j.id;
+  },
+  cancel: async (id) => { await post(`/api/runs/${id}/cancel`, {}).catch(() => {}); },
+};
+// Static build: the browser module loads after this script; calls wait for it, so the UI paints first.
+const STATIC = !!(window.SCRIPTORIUM_STATIC || window.ScriptoriumBrowser);
+const browserApi = STATIC
+  ? new Promise((resolve) => {
+      if (window.ScriptoriumBrowser) resolve(window.ScriptoriumBrowser.createApi());
+      else addEventListener("scriptorium-ready", () => resolve(window.ScriptoriumBrowser.createApi()), { once: true });
+    })
+  : null;
+const api = STATIC ? new Proxy({ mode: "static" }, { get: (t, k) => (k in t ? t[k] : async (...a) => (await browserApi)[k](...a)) }) : serverApi;
+// Fetch the research engine early (typing, choosing a type, or once the page is idle on a good connection).
+let preloaded = false;
+function preloadEngine() {
+  if (!STATIC || preloaded) return;
+  preloaded = true;
+  api.preload().catch(() => {});
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+const S = {
+  config: null, docType: store.get("docType", "research-report"), view: "document",
+  references: [], running: false, runId: null, es: null,
+  markdown: "", refs: [], sources: [], plan: null, findings: [], reviews: [], metrics: null, title: "",
+  agentState: {}, agentCount: {}, stage: -1, logCount: 0, error: "",
+  opts: Object.assign({ maxQuestions: 6, maxRevisions: 1 }, store.get("opts", {})),
+};
+
+// ── Theme ────────────────────────────────────────────────────────────────────
+function applyTheme(t) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  $("themeBtn").innerHTML = icon(dark ? "sun" : "moon");
+  // Match the phone's status bar / browser chrome to the page.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    if (t) { m.content = t === "dark" ? "#0f141e" : "#f3f2ef"; m.removeAttribute("media"); }
+  });
+}
+$("themeBtn").onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark"; store.set("theme", next); applyTheme(next);
+};
+
+// ── Static UI ────────────────────────────────────────────────────────────────
+$("helpBtn").innerHTML = icon("help");
+$("settingsBtn").innerHTML = icon("settings");
+$("copyBtn").innerHTML = icon("copy"); $("mdBtn").innerHTML = icon("download"); $("htmlBtn").innerHTML = icon("code"); $("printBtn").innerHTML = icon("printer"); $("shareBtn").innerHTML = icon("share"); $("citeClose").innerHTML = icon("x");
+$("shareBtn").hidden = !navigator.share;
+document.querySelectorAll("[data-close]").forEach((b) => { if (!b.textContent.trim()) b.innerHTML = icon("x"); });
+hydrateIcons();
+applyTheme(store.get("theme", null));
+
+function renderTypes() {
+  const types = S.config?.docTypes || [];
+  if (!types.some((t) => t.id === S.docType)) S.docType = types[0]?.id;
+  const strip = $("types"), keep = strip.scrollLeft;
+  $("types").innerHTML = types.map((t) => `<button class="chip ${t.id === S.docType ? "on" : ""}" data-type="${t.id}" aria-pressed="${t.id === S.docType}" ${S.running ? "disabled" : ""}>${icon(TYPE_ICON[t.id] || "file")}${esc(t.label)}</button>`).join("");
+  strip.scrollLeft = keep;
+  strip.querySelector(".chip.on")?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  const t = types.find((x) => x.id === S.docType);
+  if (!t) return;
+  $("typeDesc").innerHTML = `${esc(t.description)} <b>${t.sections.length} sections</b> · ~${t.targetWords.toLocaleString()} words<span class="secs"> · ${esc(t.sections.join(" · "))}</span>`;
+  $("audience").placeholder = t.defaultAudience;
+  renderBudget();
+  $("suggestions").innerHTML = t.examples.map((e) => `<button class="suggestion" type="button" data-ex="${esc(e)}">${esc(e)}</button>`).join("");
+}
+$("types").onclick = (e) => { const b = e.target.closest("[data-type]"); if (!b || S.running) return; S.docType = b.dataset.type; store.set("docType", S.docType); renderTypes(); preloadEngine(); };
+// On touch screens, don't pop the keyboard up after picking an example — the next tap is usually Draft.
+$("suggestions").onclick = (e) => { const b = e.target.closest("[data-ex]"); if (!b) return; $("topic").value = b.dataset.ex; autoGrow(); saveForm(); preloadEngine(); if (!matchMedia("(pointer: coarse)").matches) $("topic").focus(); };
+
+// Auto-growing prompt box
+function autoGrow() { const t = $("topic"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 220) + "px"; t.style.overflowY = t.scrollHeight > 220 ? "auto" : "hidden"; }
+$("topic").addEventListener("input", () => { autoGrow(); saveForm(); });
+$("topic").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } });
+["audience", "instructions"].forEach((id) => $(id).addEventListener("input", saveForm));
+$("web").addEventListener("change", saveForm);
+function saveForm() { store.set("form", { topic: $("topic").value, audience: $("audience").value, instructions: $("instructions").value, web: $("web").checked }); store.set("opts", S.opts); }
+const saved = store.get("form", {});
+$("topic").value = saved.topic || ""; $("audience").value = saved.audience || ""; $("instructions").value = saved.instructions || ""; $("web").checked = saved.web !== false;
+setTimeout(autoGrow);
+
+document.querySelectorAll(".stepper").forEach((st) => {
+  const key = st.dataset.key, min = +st.dataset.min, max = +st.dataset.max, out = st.querySelector("output");
+  out.textContent = S.opts[key];
+  const [dec, inc] = st.querySelectorAll("button");
+  dec.onclick = () => { S.opts[key] = Math.max(min, S.opts[key] - 1); out.textContent = S.opts[key]; saveForm(); renderBudget(); };
+  inc.onclick = () => { S.opts[key] = Math.min(max, S.opts[key] + 1); out.textContent = S.opts[key]; saveForm(); renderBudget(); };
+});
+
+// ── Request budget (free Gemini keys allow ~20 requests per model per day) ─────
+function estimate() {
+  const t = S.config?.docTypes.find((x) => x.id === S.docType); if (!t) return 0;
+  const sections = t.sections.length;
+  const questions = Math.max(Math.min(S.opts.maxQuestions, t.researchSections * 3), Math.min(S.opts.maxQuestions, t.researchSections));
+  const revision = 2 + Math.ceil(sections / 2) + 1; // gap research + rewrites + review
+  return 1 + questions + sections + 1 + S.opts.maxRevisions * revision;
+}
+function renderBudget() {
+  if (S.config && !S.config.hasKey) {
+    $("budget").className = "budget";
+    const q = Math.min(S.opts.maxQuestions, 8);
+    $("budget").innerHTML = `${icon("globe")}<span><b>Free mode</b>: about ${q * 2 + Math.min(q, 4)} requests to Wikipedia and OpenAlex — no key or quota needed. Revisions need a Gemini key.</span>`;
+    return;
+  }
+  const n = estimate(); if (!n) return;
+  const big = n > 20;
+  $("budget").className = "budget" + (big ? " warn" : "");
+  $("budget").innerHTML = `${icon(big ? "alert" : "gauge")}<span>About <b>${n} Gemini requests</b> per run.${big ? " Free keys allow ~20 per model per day — Scriptorium moves to another model when one runs out, or lower Questions/Revisions." : " Fits a free key's daily allowance."}</span>`;
+}
+
+// ── Reference sources ────────────────────────────────────────────────────────
+function renderRefs() {
+  $("refCount").textContent = S.references.length ? `(${S.references.length})` : "";
+  $("refList").innerHTML = S.references.map((r, i) => `<div class="ref">${icon(r.url ? "globe" : "file")}<span class="name" title="${esc(r.url || r.name)}">${esc(r.name)}</span><span class="meta">${fmtChars(r.text.length)}</span><button type="button" data-rm="${i}" aria-label="Remove ${esc(r.name)}">${icon("x")}</button></div>`).join("");
+}
+function refError(msg) { $("refErr").textContent = msg || ""; $("refErr").hidden = !msg; }
+$("refList").onclick = (e) => { const b = e.target.closest("[data-rm]"); if (b) { S.references.splice(+b.dataset.rm, 1); renderRefs(); } };
+$("fileInput").onchange = async (e) => {
+  refError("");
+  for (const f of e.target.files) {
+    if (f.size > 2_000_000) { refError(`${f.name} is larger than 2 MB.`); continue; }
+    let text = await f.text();
+    if (/\.html?$/i.test(f.name)) text = new DOMParser().parseFromString(text, "text/html").body.innerText;
+    S.references.push({ name: f.name, text });
+  }
+  e.target.value = ""; renderRefs();
+};
+$("addUrlBtn").onclick = () => { $("urlRow").hidden = !$("urlRow").hidden; $("pasteRow").hidden = true; if (!$("urlRow").hidden) $("urlInput").focus(); };
+$("pasteBtn").onclick = () => { $("pasteRow").hidden = !$("pasteRow").hidden; $("urlRow").hidden = true; if (!$("pasteRow").hidden) $("pasteText").focus(); };
+$("pasteCancel").onclick = () => { $("pasteRow").hidden = true; };
+$("pasteAdd").onclick = () => {
+  const text = $("pasteText").value.trim(); if (!text) return refError("Paste some text first.");
+  S.references.push({ name: $("pasteName").value.trim() || `Pasted text ${S.references.filter((r) => !r.url).length + 1}`, text });
+  $("pasteText").value = ""; $("pasteName").value = ""; $("pasteRow").hidden = true; refError(""); renderRefs();
+};
+async function addUrl() {
+  const url = $("urlInput").value.trim(); if (!url) return;
+  $("urlAdd").disabled = true; $("urlAdd").innerHTML = icon("loader", "spin"); refError("");
+  try {
+    const j = await api.fetchUrl(url);
+    if (j.error) throw new Error(j.error);
+    S.references.push(j); $("urlInput").value = ""; $("urlRow").hidden = true; renderRefs();
+  } catch (e) { refError(e.message); }
+  $("urlAdd").disabled = false; $("urlAdd").textContent = "Add";
+}
+$("urlAdd").onclick = addUrl;
+$("urlInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addUrl(); } });
+
+// ── Agent card ───────────────────────────────────────────────────────────────
+function renderAgents() {
+  $("agents").innerHTML = AGENTS.map(([a, d]) => {
+    const st = S.agentState[a] || "idle", n = S.agentCount[a] || 0;
+    const label = st === "error" ? `${icon("alert")}Failed` : st === "working" ? `${icon("loader", "spin")}Working` : st === "done" ? `${icon("check")}${n > 1 ? `×${n}` : "Done"}` : "Waiting";
+    return `<li class="agent ${st}"><span class="ico">${icon(a)}</span><span><div class="name">${a}${n > 1 && (a === "researcher" || a === "writer") ? "s" : ""}</div><div class="desc">${d}</div></span><span class="state">${label}</span></li>`;
+  }).join("");
+  const idx = S.stage, total = STAGES.length - 1;
+  const pct = idx < 0 ? 0 : Math.round((Math.min(idx, total) / total) * 100);
+  $("stageLabel").textContent = S.error ? "Stopped" : idx < 0 ? "Waiting for a topic" : STAGES[Math.min(idx, total)][1] + (S.running && idx < total ? "…" : "");
+  $("stagePct").textContent = pct + "%";
+  $("stageBar").style.width = pct + "%";
+  renderDock(pct);
+  $("runBadge").innerHTML = S.running ? `<span class="badge">${icon("loader", "spin")}Running</span>` : S.error ? `<span class="badge err">Stopped</span>` : S.metrics ? `<span class="badge ok">${icon("check")}Done</span>` : `<span class="badge idle">Idle</span>`;
+}
+// Floating progress dock for narrow screens (the agent cards are below the document there).
+let dockTimer;
+function renderDock(pct) {
+  const narrow = matchMedia("(max-width: 1080px)").matches;
+  const show = narrow && (S.running || S.dockDone);
+  $("dock").hidden = !show;
+  document.body.classList.toggle("has-dock", show);
+  if (!show) return;
+  $("dockIcon").innerHTML = S.running ? icon("loader", "spin") : S.error ? icon("alert") : icon("check");
+  $("dockLabel").textContent = S.running ? $("stageLabel").textContent : S.error ? "Run stopped" : "Document ready";
+  $("dockPct").textContent = pct + "%";
+  $("dockBar").style.width = pct + "%";
+  $("dockStop").hidden = !S.running;
+  $("dockView").textContent = S.running ? "Agents" : "Read";
+}
+$("dockView").onclick = () => {
+  const target = S.running ? $("agents").closest(".panel") : $("frame");
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!S.running) { S.dockDone = false; renderAgents(); }
+};
+$("dockStop").onclick = () => stop();
+addEventListener("resize", () => renderAgents());
+function setWorking(agent) {
+  for (const k of Object.keys(S.agentState)) if (S.agentState[k] === "working") S.agentState[k] = "done";
+  if (agent) { S.agentState[agent] = "working"; const si = STAGES.findIndex(([s]) => s === agent); if (si > S.stage || (si >= 0 && agent !== "reviewer" && si < S.stage)) S.stage = si; }
+}
+function onTrace(ev) {
+  const a = ev.agent; S.agentCount[a] = (S.agentCount[a] || 0) + 1;
+  if (a === "supervisor") {
+    S.agentState.supervisor = "done";
+    const m = ev.message;
+    setWorking(/Planner/.test(m) ? "planner" : /Researcher|researching/i.test(m) ? "researcher" : /Writer|revision round/i.test(m) ? "writer" : /Reviewer/.test(m) ? "reviewer" : null);
+    S.agentState.supervisor = S.running && !/finishing/.test(m) ? "working" : "done";
+  } else if (a === "collator" || a === "assembler") S.agentState[a] = "done";
+  else if (S.agentState[a] !== "working") S.agentState[a] = "done";
+  if (S.logCount === 0) $("log").innerHTML = "";
+  S.logCount++;
+  const d = document.createElement("div");
+  d.innerHTML = `<b class="${a}">${a}</b><span>${esc(ev.message)}${ev.ms > 50 ? ` <em>${(ev.ms / 1000).toFixed(1)}s</em>` : ""}</span>`;
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+  $("activityCount").innerHTML = `<span class="badge idle">${S.logCount}</span>`;
+  renderAgents();
+  if (!S.markdown && S.view === "document") renderFrame();
+}
+
+// ── Quality, sources, history ────────────────────────────────────────────────
+function renderQuality() {
+  if (!S.reviews.length) { $("qualityBadge").innerHTML = ""; $("quality").innerHTML = `<p class="muted-note">${S.running ? "Waiting for the first draft…" : "The reviewer scores each draft against the document type's rubric."}</p>`; return; }
+  const last = S.reviews[S.reviews.length - 1], pass = S.config?.passScore || 8;
+  const cls = last.score >= 8 ? "" : last.score >= 6 ? "warn" : "bad";
+  $("qualityBadge").innerHTML = last.passes ? `<span class="badge ok">Passed</span>` : `<span class="badge ai">Round ${last.iteration}</span>`;
+  $("quality").innerHTML = `<div class="score-row"><strong>${last.score}</strong><span>/ 10 reviewer score</span></div>
+    <div style="padding:6px 14px 10px"><div class="track ${cls}"><div style="width:${last.score * 10}%"></div></div></div>
+    <div class="rounds">${S.reviews.map((r, i) => `<div class="round"><b>Round ${r.iteration} · ${r.score}/10</b> — ${r.passes ? "passed" : i < S.reviews.length - 1 || S.running ? "revision requested" : "below the bar"}<p>${esc(r.summary)}</p>${r.sectionFeedback.length ? `<ul>${r.sectionFeedback.slice(0, 5).map((f) => `<li>${esc(f.feedback)}</li>`).join("")}</ul>` : ""}${r.gapQuestions.length ? `<p>Gap research: ${r.gapQuestions.map((g) => esc(g.question)).join(" · ")}</p>` : ""}</div>`).join("")}</div>`;
+}
+function renderSources() {
+  const refs = S.refs;
+  $("srcCount").innerHTML = refs.length ? `<span class="badge">${refs.length} cited</span>` : "";
+  $("sources").innerHTML = refs.length
+    ? `<ol class="src-list">${refs.map((r) => `<li><span class="n">${r.id}</span><span>${r.kind === "web" ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><small>${esc(host(r.url))}</small>` : `<a href="#ref-${r.id}">${esc(r.title)}</a><small>Attached document</small>`}</span></li>`).join("")}</ol>`
+    : `<p class="muted-note">Cited sources appear once the draft is assembled.</p>`;
+}
+async function renderHistory() {
+  try {
+    const items = await api.history();
+    $("history").innerHTML = items.length
+      ? items.map((i) => `<li><button data-hist="${esc(i.id)}"><b>${esc(i.title)}</b><small>${esc((S.config?.docTypes.find((t) => t.id === i.docType) || {}).label || i.docType)} · ${i.words ?? "?"} words · ${i.score ?? "–"}/10 · ${esc(i.id.slice(0, 10))}</small></button></li>`).join("")
+      : `<p class="muted-note">${STATIC ? "Your finished documents are saved in this browser and listed here." : "Finished documents are saved and listed here."}</p>`;
+  } catch { $("history").innerHTML = ""; }
+}
+$("history").onclick = async (e) => {
+  const b = e.target.closest("[data-hist]"); if (!b || S.running) return;
+  const r = await api.historyItem(b.dataset.hist);
+  if (r) loadResult(r); window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+// ── Document frame ───────────────────────────────────────────────────────────
+function renderFrame() {
+  document.querySelectorAll("#views button").forEach((b) => b.classList.toggle("on", b.dataset.view === S.view));
+  const f = $("frame");
+  const has = !!S.markdown;
+  ["copyBtn", "mdBtn", "htmlBtn", "printBtn", "shareBtn"].forEach((id) => ($(id).disabled = !has || S.running));
+  const err = S.error ? `<div class="alert">${icon("alert")}<span>${esc(S.error)}</span></div>` : "";
+  if (S.view === "document") {
+    if (has) f.innerHTML = err + `<article class="doc">${docHtml(S.markdown, S.refs)}</article>`;
+    else if (S.running) f.innerHTML = err + `<div class="skeleton"><div class="status">${icon("loader", "spin")}<span>${esc(STAGES[Math.max(0, Math.min(S.stage, 3))][1])}… the draft appears here as soon as it is assembled.</span></div><div class="bar h"></div>${[92, 100, 84, 96, 60].map((w) => `<div class="bar" style="width:${w}%"></div>`).join("")}<div class="bar h" style="width:40%;margin-top:30px"></div>${[100, 88, 94].map((w) => `<div class="bar" style="width:${w}%"></div>`).join("")}</div>`;
+    else f.innerHTML = err + `<div class="empty"><div><h2>Your document will appear here</h2><p>Pick a document type, describe the topic, and press <b>Draft</b>. You can watch each agent work in the panel on the right.</p>
+      <div class="flow"><span>${icon("planner")}Plan</span><i>→</i><span>${icon("researcher")}Research ∥</span><i>→</i><span>${icon("writer")}Write ∥</span><i>→</i><span>${icon("reviewer")}Review</span><i>↺</i></div></div></div>`;
+  } else if (S.view === "outline") {
+    f.innerHTML = S.plan
+      ? `<div style="max-width:760px"><h2 style="margin:0 0 4px">${esc(S.plan.title)}</h2><p class="hint" style="margin-bottom:8px">${esc(S.plan.summary || "")}</p>${S.plan.sections.map((s) => `<div class="outline-sec"><h3>${esc(s.heading)}</h3><p>${esc(s.goal)}</p>${s.questions.map((q) => { const fd = S.findings.find((x) => x.question === q); return `<div class="q ${fd ? "done" : ""}">${icon(fd ? "check" : "circle")}<span>${esc(q)}${fd ? ` <small>· ${fd.sources ?? fd.rawSources?.length ?? 0} sources · ${((fd.ms || 0) / 1000).toFixed(1)}s</small>` : ""}</span></div>`; }).join("")}</div>`).join("")}</div>`
+      : `<div class="empty"><div><h2>No outline yet</h2><p>The planner's outline and research questions appear here once a run starts.</p></div></div>`;
+  } else {
+    const withNotes = S.findings.filter((x) => x.notes);
+    f.innerHTML = withNotes.length
+      ? withNotes.map((x) => `<div class="evidence"><h4>${esc(x.question)}</h4><div>${md(x.notes)}</div></div>`).join("")
+      : `<div class="empty"><div><h2>No evidence yet</h2><p>Each researcher's cited notes appear here when the run finishes.</p></div></div>`;
+  }
+  if (has && S.metrics) {
+    const m = S.metrics;
+    $("foot").innerHTML = [["words", m.words], ["citations", m.citations], ["references", m.citedReferences], ["questions researched", m.researchQuestions], ["revisions", m.revisions], ["LLM calls", m.llmCalls], ["time", `${(m.totalMs / 1000).toFixed(1)}s`]].map(([k, v]) => `<span><b>${v}</b> ${k}</span>`).join("");
+    $("foot").hidden = false;
+  } else if (has) { $("foot").innerHTML = `<span><b>${S.markdown.split(/\s+/).length}</b> words so far</span>`; $("foot").hidden = false; }
+  else $("foot").hidden = true;
+}
+$("views").onclick = (e) => { const v = e.target.dataset?.view; if (v) { S.view = v; renderFrame(); } };
+
+// ── Export ───────────────────────────────────────────────────────────────────
+const fileName = (ext) => (S.title || "document").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) + "." + ext;
+function save(content, type, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+$("copyBtn").onclick = async () => { try { await navigator.clipboard.writeText(S.markdown); toast("Markdown copied"); } catch { toast("Copy failed — use Download instead"); } };
+$("mdBtn").onclick = () => { save(S.markdown, "text/markdown", fileName("md")); toast("Downloaded Markdown"); };
+$("htmlBtn").onclick = () => {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(S.title)}</title><style>body{max-width:740px;margin:48px auto;padding:0 20px;font:17px/1.7 Georgia,serif;color:#17233c}h1{font:800 2.2rem/1.15 system-ui,sans-serif;margin:0 0 6px}h1+p{color:#637083;font:14px system-ui,sans-serif}h2{font:700 1.3rem system-ui,sans-serif;margin:2em 0 .5em;padding-bottom:6px;border-bottom:1px solid #d7dee8}h3{font:700 1.05rem system-ui,sans-serif}a{color:#0a66c2}sup a{text-decoration:none;font:700 11px system-ui,sans-serif}table{border-collapse:collapse}td,th{border:1px solid #d7dee8;padding:6px 10px}.refs li{font-size:15px;color:#637083}</style></head><body>${docHtml(S.markdown, S.refs)}</body></html>`;
+  save(html, "text/html", fileName("html")); toast("Downloaded HTML");
+};
+$("printBtn").onclick = () => { S.view = "document"; renderFrame(); setTimeout(() => window.print(), 50); };
+// Native share sheet on phones: shares the document as a Markdown file when supported, else as text.
+$("shareBtn").onclick = async () => {
+  const title = S.title || "Scriptorium document";
+  try {
+    const file = new File([S.markdown], fileName("md"), { type: "text/markdown" });
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ title, files: [file] });
+    else await navigator.share({ title, text: S.markdown });
+  } catch (e) { if (e?.name !== "AbortError") toast("Sharing isn't available — use Download instead"); }
+};
+
+// ── Citation preview: tap [n] to see the source without leaving your place ───
+let citeAnchor = null, citeScrollY = 0;
+function closeCite() { $("citeCard").hidden = true; citeAnchor?.classList.remove("on"); citeAnchor = null; }
+$("frame").addEventListener("click", (e) => {
+  const a = e.target.closest("sup.c a"); if (!a) return;
+  e.preventDefault();
+  const n = Number(a.getAttribute("href").replace("#ref-", ""));
+  const ref = (S.refs || []).find((r) => r.id === n);
+  if (!ref) return;
+  if (citeAnchor === a) return closeCite();
+  closeCite(); citeAnchor = a; a.classList.add("on"); citeScrollY = scrollY;
+  $("citeN").textContent = `[${n}]`;
+  $("citeHost").textContent = ref.kind === "web" ? host(ref.url) : "Attached document";
+  $("citeTitle").textContent = ref.title;
+  $("citeOpen").hidden = ref.kind !== "web"; if (ref.kind === "web") $("citeOpen").href = ref.url;
+  $("citeJump").onclick = () => { closeCite(); document.getElementById(`ref-${n}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  const card = $("citeCard"); card.hidden = false;
+  if (!matchMedia("(max-width: 640px)").matches) {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left - 20)) + "px";
+    card.style.top = (r.bottom + h + 12 < innerHeight ? r.bottom + 8 : Math.max(12, r.top - h - 8)) + "px";
+  }
+  $("citeOpen").hidden ? $("citeJump").focus() : $("citeOpen").focus({ preventScroll: true });
+});
+$("citeClose").onclick = closeCite;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCite(); });
+document.addEventListener("pointerdown", (e) => { if (citeAnchor && !e.target.closest("#citeCard, sup.c")) closeCite(); });
+addEventListener("scroll", () => {
+  if (!citeAnchor) return;
+  if (!matchMedia("(max-width: 640px)").matches || Math.abs(scrollY - citeScrollY) > 260) closeCite();
+}, { passive: true });
+
+// Sticky app bar on phones: show a divider once the page scrolls.
+const header = document.querySelector(".app-header");
+addEventListener("scroll", () => header.classList.toggle("scrolled", scrollY > 4), { passive: true });
+
+// ── Run lifecycle ────────────────────────────────────────────────────────────
+function setRunning(on) {
+  S.running = on;
+  $("assist").classList.toggle("running", on);
+  $("go").className = on ? "primary stop" : "primary";
+  const free = S.config && !S.config.hasKey;
+  $("go").innerHTML = on ? `${icon("stop")}<span>Stop</span>` : free ? `${icon("feather")}<span>Draft free</span>` : `${icon("feather")}<span>Draft</span>`;
+  $("go").disabled = !on && !S.config?.ready;
+  renderTypes();
+}
+function resetRun() {
+  Object.assign(S, { markdown: "", refs: [], sources: [], plan: null, findings: [], reviews: [], metrics: null, title: "", agentState: {}, agentCount: {}, stage: -1, logCount: 0, error: "", view: "document" });
+  $("log").innerHTML = ""; $("activityCount").innerHTML = "";
+}
+function loadResult(r) {
+  resetRun();
+  Object.assign(S, { markdown: r.markdown, refs: r.references || [], sources: r.sources || [], plan: r.plan, findings: r.findings || [], reviews: r.reviews || [], metrics: r.metrics, title: r.title, stage: STAGES.length - 1 });
+  AGENTS.forEach(([a]) => (S.agentState[a] = "done"));
+  for (const t of r.trace || []) S.agentCount[t.agent] = (S.agentCount[t.agent] || 0) + 1;
+  $("log").innerHTML = (r.trace || []).map((t) => `<div><b class="${t.agent}">${t.agent}</b><span>${esc(t.message)}${t.ms > 50 ? ` <em>${(t.ms / 1000).toFixed(1)}s</em>` : ""}</span></div>`).join("");
+  S.logCount = (r.trace || []).length; $("activityCount").innerHTML = S.logCount ? `<span class="badge idle">${S.logCount}</span>` : "";
+  renderAll();
+}
+function renderAll() { renderAgents(); renderQuality(); renderSources(); renderFrame(); }
+
+async function start() {
+  if (S.running) return stop();
+  if (!S.config?.ready) return openSettings();
+  const topic = $("topic").value.trim();
+  if (!topic) { $("topic").focus(); toast("Describe a topic first"); return; }
+  resetRun(); setRunning(true); S.stage = 0; renderAll();
+  const body = { topic, docType: S.docType, audience: $("audience").value.trim(), instructions: $("instructions").value.trim(), maxQuestions: S.opts.maxQuestions, maxRevisions: S.opts.maxRevisions, web: $("web").checked, references: S.references };
+  if (matchMedia("(max-width: 1080px)").matches) requestAnimationFrame(() => $("frame").closest(".panel").querySelector(".doc-bar").scrollIntoView({ behavior: "smooth", block: "start" }));
+  try {
+    S.runId = await api.startRun(body, onRunEvent);
+  } catch (e) { S.error = e.message; setRunning(false); renderAll(); if (e.code === "NO_KEY") openSettings(); }
+}
+function onRunEvent(ev) {
+  if (!S.running) return;
+  if (ev.type === "trace") onTrace(ev.event);
+  else if (ev.type === "plan") { S.plan = ev.plan; S.title = ev.plan.title; if (S.view === "outline") renderFrame(); }
+  else if (ev.type === "finding") { S.findings.push(ev.finding); if (S.view === "outline") renderFrame(); }
+  else if (ev.type === "draft") { S.markdown = ev.markdown; if (S.view === "document") renderFrame(); }
+  else if (ev.type === "review") { S.reviews.push(ev.review); renderQuality(); }
+  else if (ev.type === "error") { S.error = ev.message; finish(); }
+  else if (ev.type === "result") {
+    const full = ev.result;
+    Object.assign(S, { markdown: full.markdown, refs: full.references, sources: full.sources, findings: full.findings, plan: full.plan, metrics: full.metrics, title: full.title, stage: STAGES.length - 1 });
+    AGENTS.forEach(([a]) => { if (S.agentState[a]) S.agentState[a] = "done"; });
+    finish(); if ($("dock").hidden) toast("Document ready"); renderHistory();
+  }
+}
+function finish() {
+  S.dockDone = true; clearTimeout(dockTimer);
+  dockTimer = setTimeout(() => { S.dockDone = false; renderAgents(); }, 8000);
+  for (const k in S.agentState) if (S.agentState[k] === "working") S.agentState[k] = S.error && k !== "supervisor" ? "error" : "done"; setRunning(false); renderAll(); }
+async function stop() { if (S.runId) await api.cancel(S.runId); }
+$("go").onclick = start;
+["focus", "input"].forEach((ev) => $("topic").addEventListener(ev, preloadEngine, { once: true }));
+if (STATIC && !navigator.connection?.saveData) (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => setTimeout(preloadEngine, 2500));
+
+// ── Settings & help modals ───────────────────────────────────────────────────
+function openModal(id) { $(id).classList.add("open"); setTimeout(() => $(id).querySelector("input, button")?.focus(), 30); }
+function closeModals() { document.querySelectorAll(".modal.open").forEach((m) => m.classList.remove("open")); }
+document.querySelectorAll(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) closeModals(); }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModals(); });
+$("helpBtn").onclick = () => openModal("helpModal");
+$("settingsBtn").onclick = () => openSettings();
+$("keyLink").onclick = () => openSettings();
+async function openSettings() {
+  $("sResult").textContent = ""; $("sResult").className = "test-result"; $("sKey").value = "";
+  try {
+    const s = await api.getSettings();
+    $("sKeyHint").innerHTML = s.hasKey
+      ? `A key ending in ${esc(s.keyHint)} is saved${STATIC ? " in this browser" : ""}. Leave blank to keep it.${STATIC ? ` <button class="link-btn" type="button" id="forgetKey" style="margin:0 0 0 6px">Remove key</button>` : ""}`
+      : "No key saved yet.";
+    if ($("forgetKey")) $("forgetKey").onclick = async () => { await api.saveSettings({ removeKey: true }); closeModals(); toast("Key removed from this browser"); loadConfig(); };
+    $("sModel").value = s.model; $("sResearch").value = s.researchModel; $("sPass").value = s.passScore; $("sConc").value = s.concurrency;
+  } catch {}
+  openModal("settingsModal");
+  loadModels();
+}
+// Fill the model picker with the models this key can actually use.
+async function loadModels() {
+  $("sModelHint").textContent = "";
+  try {
+    const r = await api.models({ apiKey: $("sKey").value });
+    if (!r.models?.length) { if (r.error) $("sModelHint").textContent = `Couldn't list models: ${r.error}`; return; }
+    $("models").innerHTML = r.models.map((m) => `<option value="${esc(m.id)}">${esc(m.displayName)}</option>`).join("");
+    const ids = r.models.map((m) => m.id);
+    const cur = $("sModel").value.trim();
+    if (cur && !ids.includes(cur) && r.recommended) {
+      $("sModelHint").innerHTML = `${icon("alert")} <b>${esc(cur)}</b> isn't available to your key. <button class="link-btn" type="button" id="useRec" style="margin:0">Use ${esc(r.recommended)}</button>`;
+      $("useRec").onclick = () => { $("sModel").value = r.recommended; loadModels(); };
+    } else $("sModelHint").textContent = `${ids.length} models available to your key${r.recommended ? ` · recommended: ${r.recommended}` : ""}.`;
+  } catch {}
+}
+$("sKey").addEventListener("change", loadModels);
+$("sModel").addEventListener("change", loadModels);
+$("sTest").onclick = async () => {
+  $("sResult").className = "test-result"; $("sResult").innerHTML = `${icon("loader", "spin")}Testing…`;
+  const r = await api.testKey({ apiKey: $("sKey").value, model: $("sModel").value });
+  if (r.suggest) { $("sModel").value = r.suggest; loadModels(); }
+  $("sResult").className = "test-result " + (r.ok ? "ok" : "bad");
+  $("sResult").innerHTML = `${icon(r.ok ? "check" : "alert")}${esc(r.message)}`;
+};
+$("sSave").onclick = async () => {
+  await api.saveSettings({ apiKey: $("sKey").value, model: $("sModel").value.trim(), researchModel: $("sResearch").value.trim(), passScore: $("sPass").value, concurrency: $("sConc").value });
+  closeModals(); toast("Settings saved"); loadConfig();
+};
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+async function loadConfig() {
+  try {
+    S.config = await api.config();
+    const needKey = !S.config.hasKey;
+    $("keyNeeded").hidden = !needKey;
+    $("keyMsg").innerHTML = `<span class="long"><b>Free mode</b> — researches real sources on Wikipedia and OpenAlex and builds the draft from quoted, cited passages. Add a free Gemini API key for AI-written synthesis with Google Search${STATIC ? "; it stays in this browser" : ""}.</span><span class="short"><b>Free mode:</b> real Wikipedia &amp; OpenAlex sources, quoted and cited. Add a Gemini key for AI writing.</span>`;
+    $("settingsBtn").classList.toggle("has-dot", needKey);
+    $("settingsBtn").title = needKey ? "Settings · add a Gemini key for AI writing" : `Settings · ${S.config.model}`;
+  } catch { S.config = { docTypes: [], ready: false }; S.error = "Can't reach the Scriptorium server. Is it still running?"; }
+  setRunning(S.running); renderTypes(); renderAll();
+}
+if (matchMedia("(pointer: coarse)").matches) $("topic").placeholder = "What should Scriptorium research and write about?";
+if (STATIC) {
+  $("keyPrivacy").innerHTML = `Scriptorium runs entirely in your browser and uses Google Gemini. Create a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Your key is stored only in this browser and is sent only to Google — there is no Scriptorium server.`;
+  if (window.SCRIPTORIUM_REPO) {
+    const a = document.createElement("a");
+    a.className = "icon-btn gh"; a.href = window.SCRIPTORIUM_REPO; a.target = "_blank"; a.rel = "noopener"; a.title = "Source code on GitHub"; a.setAttribute("aria-label", "Source code on GitHub");
+    a.innerHTML = icon("code"); document.querySelector(".header-actions").appendChild(a);
+    $("helpRepo").href = window.SCRIPTORIUM_REPO; $("helpSourceH").hidden = false; $("helpSource").hidden = false;
+  }
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+  }
+}
+renderRefs(); renderAgents(); loadConfig(); renderHistory();
+</script>
 </body>
 </html>
